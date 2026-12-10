@@ -1,4 +1,4 @@
-import {Vector} from "./modules/math.mjs";
+import {Vector, Matrix} from "./modules/math.mjs";
 import {Star, Dot, Surface, Block, Scene, Camera} from "./modules/scene.mjs";
 
 const info = document.getElementById("info");

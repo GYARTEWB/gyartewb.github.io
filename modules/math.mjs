@@ -12,12 +12,28 @@ export {Vector,Matrix};
 function namingConvention(index) { //räknar i bas 26
     return index<3?String.fromCharCode(88+index):index>25?namingConvention((index/26|0)-1)+namingConvention(index%26):String.fromCharCode(90-index);
 }
+function inverseNamingConvention(name) {
+    let index = 0;
+    for(let i = name.length, j = 0, code = 0; i; index += ((code=name.charCodeAt(--i))>90||code<65?NaN:code<88?91-code:code-87)*26**j++);
+    return index-1;
+}
+
 function buildFunction(name,...input) {
     let inputs = input.slice(0,-1).toString();
     let code = input[input.length-1];
     code = "(function "+name+"("+inputs+"){"+code+"})";
     console.log(code);
     return code;
+}
+
+class SelfBuilder {
+    constructor(builder=(THIS,property)=>null,data) {
+        (data&&(this._data=data));
+        this.__proto__ = new Proxy(this,{
+            get:builder,
+            set(target,property,value){return (Object.defineProperty(target,property,{value:value}),true)}
+        })
+    }
 }
 
 class VectorGroup {
@@ -32,8 +48,12 @@ class VectorGroup {
 }
 class Vector {
     static #buildFunction = (name,...input) => eval(buildFunction(name,...input));
+    static #eval(code) {
+        console.log(code);
+        return eval(code);
+    }
     get _calcVector() {
-       Object.defineProperty(this,"_calcVector",{value:Vector.zero(3)});
+       Object.defineProperty(this,"_calcVector",{value:Vector.zero(this.dimensions)});
        return this._calcVector;
     }
     get calc() {
@@ -127,6 +147,15 @@ class Vector {
         this.__proto__.scale = Vector.#buildFunction("scale"+this.dimensions,"s",code+"return this;");
         return this.scale(scalar);
     }
+    divide(divisor) {
+        let e = "", code = "";
+        for(let i = 0; i < this.dimensions; i++) {
+            e = namingConvention(i);
+            code += "this."+e+"/=d;";
+        }
+        this.__proto__.divide = Vector.#buildFunction("divide"+this.dimensions,"d",code+"return this;");
+        return this.divide(divisor);
+    }
     floor() {
         let e = "", code = "";
         for(let i = 0; i < this.dimensions; i++) {
@@ -172,21 +201,32 @@ class Vector {
         this.__proto__.sign = Vector.#buildFunction("sign"+this.dimensions,code+"return this;");
         return this.sign();
     }
+    *[Symbol.iterator]() {
+        let e = "", code = "(function* iterator"+this.dimensions+"() {";
+        for(let i = 0; i < this.dimensions; i++) {
+            e = namingConvention(i);
+            code += "yield this."+e+";";
+            yield this[e];
+        }
+        this.__proto__[Symbol.iterator] = Vector.#eval(code+"})");
+    }
+    static unit = new SelfBuilder((THIS,property)=>{
+        let index = inverseNamingConvention(property);
+        if(index===index) return THIS[property]=(dimensions)=>{
+            let elements = new Float64Array(dimensions);
+            elements[index] = 1;
+            if(index<dimensions)
+                return new Vector(...elements);
+            throw Error(property+" UNIT IS UNDEFINED IN "+dimensions+"D");
+        };
+        throw Error(property+" UNIT IS UNDEFINED");
+    });
     static zero(dimensions) {
         return new Vector(...new Float64Array(dimensions));
     }
     constructor(...elements) {
         for(let i = 0; i < elements.length; this[namingConvention(i)] = elements[i++]);
         this.__proto__ = VectorGroup.get(elements.length,this.__proto__);
-    }
-}
-
-class SelfBuilder {
-    constructor(builder=(THIS,property)=>null) {
-        this.__proto__ = new Proxy(this,{
-            get:builder,
-            set(target,property,value){return (Object.defineProperty(target,property,{value:value}),true)}
-        })
     }
 }
 
@@ -208,7 +248,18 @@ class MatrixGroup {
 class Matrix {
     static #buildFunction = (name,...input) => eval(buildFunction(name,...input));
     static #namingConvention = (column,row) => namingConvention(column)+"_"+namingConvention(row);
-    assign(...elements) {
+    assignMatrix(matrix) {
+        let code = "", e = "";
+        for(let c = 0; c < this.columns; c++) {
+            for(let r = 0; r < this.rows; r++) {
+                e = Matrix.#namingConvention(c,r);
+                code += "this."+e+"=m."+e+";";
+            }
+        }
+        this.__proto__.assignMatrix = Matrix.#buildFunction("assignMatrix"+this.type,"m",code+"return this;");
+        return this.assignMatrix(matrix);
+    }
+    assignColumns(...elements) {
         let code = "", e = "", input = [];
         for(let c = 0; c < this.columns; c++) {
             for(let r = 0; r < this.rows; r++) {
@@ -217,8 +268,20 @@ class Matrix {
                 code += "this."+e+"="+e+";";
             }
         }
-        this.__proto__.assign = Matrix.#buildFunction("assign"+this.type,...input,code+"return this;");
-        return this.assign(...elements);
+        this.__proto__.assignColumns = Matrix.#buildFunction("assignColumns"+this.type,...input,code+"return this;");
+        return this.assignColumns(...elements);
+    }
+    assignRows(...elements) {
+        let code = "", e = "", input = [];
+        for(let r = 0; r < this.rows; r++) {
+            for(let c = 0; c < this.columns; c++) {
+                e = Matrix.#namingConvention(c,r);
+                input.push(e+"=0");
+                code += "this."+e+"="+e+";";
+            }
+        }
+        this.__proto__.assignRows = Matrix.#buildFunction("assignRows"+this.type,...input,code+"return this;");
+        return this.assignRows(...elements);
     }
     static transform = new SelfBuilder((THIS,property)=>{
         let cp = property.search("c");
@@ -267,6 +330,17 @@ class Matrix {
         this.__proto__.add = Matrix.#buildFunction("add"+this.type,"i",code+"return this;");
         return this.add(matrix);
     }
+    subtract(matrix) {
+        let code = "", e = "";
+        for(let c = 0; c < this.columns; c++) {
+            for(let r = 0; r < this.rows; r++) {
+                e = Matrix.#namingConvention(c,r);
+                code += "this."+e+"-=i."+e+";";
+            }
+        }
+        this.__proto__.subtract = Matrix.#buildFunction("subtract"+this.type,"i",code+"return this;");
+        return this.subtract(matrix);
+    }
     scale(scalar) {
         let code = "";
         for(let c = 0; c < this.columns; c++) {
@@ -277,10 +351,20 @@ class Matrix {
         this.__proto__.scale = Matrix.#buildFunction("scale"+this.type,"s",code+"return this;");
         return this.scale(scalar);
     }
-    constructor(rows,columns,...elements) {
-        for(let c = 0, s = 0; c < columns; c++) {
+    divide(divisor) {
+        let code = "";
+        for(let c = 0; c < this.columns; c++) {
+            for(let r = 0; r < this.rows; r++) {
+                code += "this."+Matrix.#namingConvention(c,r)+"/=d;";
+            }
+        }
+        this.__proto__.divide = Matrix.#buildFunction("divide"+this.type,"d",code+"return this;");
+        return this.divide(divisor);
+    }
+    constructor(rows,columns) { //new Matrix(r,c).assignColumns(...) || new Matrix(rows,columns).assignRows(...)
+        for(let c = 0; c < columns; c++) {
             for(let r = 0; r < rows; r++) {
-                this[Matrix.#namingConvention(c,r)] = elements[s++];
+                this[Matrix.#namingConvention(c,r)] = 0;
             }
         }
         this.__proto__ = MatrixGroup.get(rows,columns,this.__proto__);
