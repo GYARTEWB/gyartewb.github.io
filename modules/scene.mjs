@@ -69,7 +69,7 @@ let canvas = document.getElementById("hiddenCanvas");
 let ctx = canvas.getContext("2d");
 
 let tx=0,ty=0,tindex=0;
-function createImageTexture(id,transform=(xy)=>null) {
+function createImageTexture(id,transform) {
     let image = document.getElementById(id);
     let width = image.width;
     let height = image.height;
@@ -77,8 +77,15 @@ function createImageTexture(id,transform=(xy)=>null) {
     canvas.width = height;
     ctx.drawImage(image,0,0);
     let data = ctx.getImageData(0,0,width,height).data;
-    return (xy,rgb) => {
+    return transform?(xy,rgb) => {
         transform(xy);
+        tx = (xy.X-(xy.X|0))*width|0;
+        ty = (xy.Y-(xy.Y|0))*height|0;
+        tindex = 4*(ty*width+tx);
+        rgb[0] = data[tindex];
+        rgb[1] = data[tindex+1];
+        rgb[2] = data[tindex+2];
+    }:(xy,rgb) => { //undvika onödig funktion kallelse (jag hatar duplicerad kod)
         tx = (xy.X-(xy.X|0))*width|0;
         ty = (xy.Y-(xy.Y|0))*height|0;
         tindex = 4*(ty*width+tx);
@@ -89,7 +96,7 @@ function createImageTexture(id,transform=(xy)=>null) {
 }
 
 let meatBallTexture = createImageTexture("meatball");
-let droydTexture = createImageTexture("droyd",funnyTransform);
+let droydTexture = createImageTexture("droyd");
 function whiteTexture(xy,rgb) {
     rgb[0] = 255;
     rgb[1] = 255;
@@ -110,7 +117,8 @@ let K = Vector.zero(2),
     index = 0,
     rgb = new Uint8ClampedArray(3),
     sX = Vector.zero(3), sY = Vector.zero(3),
-    yf = 0, distance = 0;
+    yf = 0, distance = 0, f = 0.0001, nf = -f, ayM = new Matrix(2,3),
+    vk = Vector.zero(2), vm = Vector.zero(2), k = 0, m = 0;
 
 
 function bound(x,min,max) {
@@ -118,7 +126,7 @@ function bound(x,min,max) {
 }
 
 class Surface {
-    position; size; X; N; Y; texture; matrix=new Matrix(2,3);
+    position; size; X; N; Y; texture; matrix=new Matrix(2,3); #fsize=Vector.zero(2);
     constructor(position=Vector.zero(3),size=new Vector(1,1),X=Vector.unit.X(3),Y=Vector.unit.Z(3),N=Vector.unit.Y(3),texture=whiteTexture) {
         this.position = position;
         this.size = size;
@@ -130,6 +138,9 @@ class Surface {
     }
     update() {
         this.matrix.assignRows(...this.X,...this.Y);
+        this.#fsize.assignVector(this.size);
+        this.#fsize.X += f;
+        this.#fsize.Y += f;
     }
     draw(camera) {
         Oy.assignVector(camera.position).subtract(this.position);
@@ -137,6 +148,7 @@ class Surface {
         sY.assignVector(this.Y).scale(this.size.Y).subtract(Oy);
         this.matrix.transformVector(Oy,K);
         ay = this.N.dot(Oy);
+        ayM.assignMatrix(this.matrix).scale(ay);
         A.assignVector(K).divide(-ay);
         D.assignRows(...this.N.calc.scale(A.X),...this.N.calc.scale(A.Y)).add(this.matrix);
         D.transformVector(camera.X,a1);
@@ -157,41 +169,44 @@ class Surface {
             calc: {
                 V.assignVector(camera.X).scale(camera.xStart).add(factorise);
                 this.matrix.transformVector(V,A).scale(-ay/V.dot(this.N)).add(K);
-                if(A.X>-0.0001&&A.X<=this.size.X+0.0001 && A.Y>-0.0001&&A.Y<=this.size.Y+0.0001 && V.assignVector(this.X).scale(A.X).add(this.Y.calc.scale(A.Y)).subtract(Oy).dot(camera.N)>=0)
+                if(A.X>nf&&A.X<=this.#fsize.X && A.Y>nf&&A.Y<=this.#fsize.Y && V.assignVector(this.X).scale(A.X).add(this.Y.calc.scale(A.Y)).subtract(Oy).dot(camera.N)>=0)
                     rangeX.push(camera.xStart);
                 V.assignVector(camera.X).scale(camera.xEnd).add(factorise);
                 this.matrix.transformVector(V,A).scale(-ay/V.dot(this.N)).add(K);
-                if(A.X>-0.0001&&A.X<=this.size.X+0.0001 && A.Y>-0.0001&&A.Y<=this.size.Y+0.0001 && V.assignVector(this.X).scale(A.X).add(this.Y.calc.scale(A.Y)).subtract(Oy).dot(camera.N)>=0)
+                if(A.X>nf&&A.X<=this.#fsize.X && A.Y>nf&&A.Y<=this.#fsize.Y && V.assignVector(this.X).scale(A.X).add(this.Y.calc.scale(A.Y)).subtract(Oy).dot(camera.N)>=0)
                     rangeX.push(camera.xEnd);
                 if(rangeX.length==2) break calc;
                 xx0 = ys*b1.X+b1.Y;
                 V.assignVector(camera.X).scale(xx0).add(factorise);
                 yx = K.Y-ay*V.dot(this.Y)/V.dot(this.N);
-                if(yx>=-0.0001&&yx<=this.size.Y+0.0001 && V.assignVector(this.Y).scale(yx).subtract(Oy).dot(camera.N)>=0)
+                if(yx>=nf&&yx<=this.#fsize.Y && V.assignVector(this.Y).scale(yx).subtract(Oy).dot(camera.N)>=0)
                     rangeX.push(xx0);
                 xy0 = ys*b2.X+b2.Y;
                 V.assignVector(camera.X).scale(xy0).add(factorise);
                 yx = K.X-ay*V.dot(this.X)/V.dot(this.N);
-                if(yx>=-0.0001&&yx<=this.size.X+0.0001 && V.assignVector(this.X).scale(yx).subtract(Oy).dot(camera.N)>=0)
+                if(yx>=nf&&yx<=this.#fsize.X && V.assignVector(this.X).scale(yx).subtract(Oy).dot(camera.N)>=0)
                     rangeX.push(xy0);
                 xx1 = ys*b3.X+b3.Y;
                 V.assignVector(camera.X).scale(xx1).add(factorise);
                 yx = K.Y-ay*V.dot(this.Y)/V.dot(this.N);
-                if(yx>=-0.0001&&yx<=this.size.Y+0.0001 && V.assignVector(this.Y).scale(yx).add(sX).dot(camera.N)>=0)
+                if(yx>=nf&&yx<=this.#fsize.Y && V.assignVector(this.Y).scale(yx).add(sX).dot(camera.N)>=0)
                     rangeX.push(xx1);
                 xy1 = ys*b4.X+b4.Y;
                 V.assignVector(camera.X).scale(xy1).add(factorise);
                 yx = K.X-ay*V.dot(this.X)/V.dot(this.N);
-                if(yx>=-0.0001&&yx<=this.size.X+0.0001 && V.assignVector(this.X).scale(yx).add(sY).dot(camera.N)>=0)
+                if(yx>=nf&&yx<=this.#fsize.X && V.assignVector(this.X).scale(yx).add(sY).dot(camera.N)>=0)
                     rangeX.push(xy1);
             }
             if(rangeX.length>=2) {
                 minX = bound(Math.min(...rangeX),camera.xStart,camera.xEnd);
                 maxX = bound(Math.max(...rangeX),camera.xStart,camera.xEnd);
                 yf = camera.wScalar*y;
-                for(let xs = minX, x = xs/camera.sUnit+camera.middle.X|0; xs < maxX; xs += camera.sUnit, x++) {
-                    V.assignVector(camera.X).scale(xs).add(factorise);
-                    this.matrix.transformVector(V,A).scale(-ay/V.dot(this.N)).add(K);
+                ayM.transformVector(camera.X,vk);
+                ayM.transformVector(factorise,vm);
+                k = -camera.X.dot(this.N);
+                m = -factorise.dot(this.N);
+                for(let xs = minX, x = xs*camera.hScalar+camera.middle.X|0; xs < maxX; xs += camera.sUnit, x++) {
+                    A.assignVector(vk).scale(xs).add(vm).divide(k*xs+m).add(K);
                     index = yf+x;
                     if((distance=V.assignVector(this.X).scale(A.X).add(this.Y.calc.scale(A.Y)).subtract(Oy).selfDot)<camera.depthBuffer.data[index]) {
                         camera.depthBuffer.data[index] = distance;
