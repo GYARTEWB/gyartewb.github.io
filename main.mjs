@@ -1,5 +1,5 @@
 import {Vector, Matrix} from "./modules/math.mjs";
-import {Star, Dot, Surface, Block, Scene, Camera} from "./modules/scene.mjs";
+import {Star, Surface, Block, Scene, Camera} from "./modules/scene.mjs";
 
 const info = document.getElementById("info");
 
@@ -16,7 +16,7 @@ window.addEventListener("resize",(e) => {
 });
 let scene = new Scene();
 
-let camera = new Camera(scene,1,10);
+let camera = new Camera(scene,1,25);
 
 let time = performance.now();
 let deltaTime = 0;
@@ -24,10 +24,7 @@ for(let i = 0; i < 1500; i++)
    scene.elements.add(new Star());
 scene.elements.add(new Block(new Vector(0,0,2),new Vector(5,5,5)));
 
-scene.elements.add(new Surface(new Vector(-0.5,1,0.5),new Vector(1,1),new Vector(1,0,0),new Vector(0,0,-1),new Vector(0,-1,0)));
-
-let rotationSpeed = new Vector(0,0);
-let speed = new Vector(0,0,0);
+scene.elements.add(new Surface(new Vector(-50,-50,-1),new Vector(100,100),new Vector(1,0,0),new Vector(0,1,0), new Vector(0,0,1)));
 
 var keys = {};
 
@@ -46,24 +43,24 @@ addEventListener('keyup', (e) => {
 let sensitivity = 2;
 let mSpeed = 1;
 function checkKeys() {
-    rotationSpeed.assign(0,0);
-    speed.assign(0,0,0);
-    if(keys.arrowright) rotationSpeed.X+=1;
-    if(keys.arrowleft) rotationSpeed.X-=1;
-    if(keys.arrowup) rotationSpeed.Y+=1;
-    if(keys.arrowdown) rotationSpeed.Y-=1;
-    if(keys.w) speed.add(camera.N);
-    if(keys.s) speed.subtract(camera.N);
-    if(keys.d) speed.add(camera.X);
-    if(keys.a) speed.subtract(camera.X);
-    if(keys.e) speed.subtract(camera.Y);
-    if(keys.c) speed.add(camera.Y);
+    camera.rotationVelocity.assign(0,0);
+    camera.velocity.assign(0,0,0);
+    if(keys.arrowright) camera.rotationVelocity.X+=1;
+    if(keys.arrowleft) camera.rotationVelocity.X-=1;
+    if(keys.arrowup) camera.rotationVelocity.Y+=1;
+    if(keys.arrowdown) camera.rotationVelocity.Y-=1;
+    if(keys.w) camera.velocity.add(camera.N);
+    if(keys.s) camera.velocity.subtract(camera.N);
+    if(keys.d) camera.velocity.add(camera.X);
+    if(keys.a) camera.velocity.subtract(camera.X);
+    if(keys.e) camera.velocity.subtract(camera.Y);
+    if(keys.c) camera.velocity.add(camera.Y);
     if(keys.i) camera.screenDistance*=1+deltaTime;
     if(keys.o) camera.screenDistance*=1-deltaTime;
     if(keys.r) camera.screenDistance=1;
-    if(keys.shift) mSpeed = 10, sensitivity = 4; else mSpeed = 1, sensitivity = 2;
-    speed.scale(mSpeed/(speed.magnitude||1));
-    rotationSpeed.scale(sensitivity/(rotationSpeed.magnitude||1));
+    if(keys.shift) mSpeed = 20, sensitivity = 4; else mSpeed = 5, sensitivity = 3;
+    camera.velocity.scale(mSpeed/(camera.velocity.magnitude||1));
+    camera.rotationVelocity.scale(sensitivity/(camera.rotationVelocity.magnitude||1));
 }
 
 function compare(fn,fn2,times) {
@@ -85,9 +82,7 @@ function game() {
     deltaTime = (-time+(time=performance.now()))*0.001;
     checkKeys();
     info.textContent = Math.round(1/deltaTime);
-    camera.position.add(speed.calc.scale(deltaTime));
-    camera.rotation.add(rotationSpeed.calc.scale(deltaTime));
-    camera.update();
+    camera.update(deltaTime);
     camera.shoot(imageData);
     ctx.putImageData(imageData,0,0);
     requestAnimationFrame(game);

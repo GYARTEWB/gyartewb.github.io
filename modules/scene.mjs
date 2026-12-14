@@ -97,6 +97,7 @@ function createImageTexture(id,transform) {
 
 let meatBallTexture = createImageTexture("meatball");
 let droydTexture = createImageTexture("droyd");
+let funnyTexture = createImageTexture("droyd",funnyTransform);
 function whiteTexture(xy,rgb) {
     rgb[0] = 255;
     rgb[1] = 255;
@@ -126,8 +127,8 @@ function bound(x,min,max) {
 }
 
 class Surface {
-    position; size; X; N; Y; texture; matrix=new Matrix(2,3); #fsize=Vector.zero(2);
-    constructor(position=Vector.zero(3),size=new Vector(1,1),X=Vector.unit.X(3),Y=Vector.unit.Z(3),N=Vector.unit.Y(3),texture=whiteTexture) {
+    position; size; X; N; Y; texture; matrix=new Matrix(2,3); #fsize=Vector.zero(2); colisionContender = {element:this,time};
+    constructor(position=Vector.zero(3),size=new Vector(1,1),X=Vector.unit.X(3),Y=Vector.unit.Z(3),N=Vector.unit.Y(3),texture=funnyTexture) {
         this.position = position;
         this.size = size;
         this.X = X;
@@ -221,12 +222,27 @@ class Surface {
             }
         }
     }
+    checkColision(camera) {
+        let NvDot = this.N.dot(camera.velocity);
+        if(NvDot) {
+            let t = this.N.dot(this.position.calc.subtract(camera.position))/NvDot;
+            if(t>=0 && t<=camera.deltaTime) {
+                this.matrix.transformVector(V.assignVector(camera.velocity).scale(t).add(camera.position).subtract(this.position),A);
+                if(A.X>=0&&A.X<=this.#fsize.X && A.Y>=0&&A.Y<=this.#fsize.Y) {
+                    this.colisionContender.time = t;
+                    return this.colisionContender;
+                }
+            }
+        }
+        return false;
+    }
 }
 
 var time = 0;
 
+let Bcolision = {};
 class Block {
-    position; size; rotation; surfaces; #halfSize;
+    position; size; rotation; surfaces;
     constructor(position=Vector.zero(3),size=new Vector(2,4,1),rotation=Vector.zero(3)) {
         this.position = position;
         this.size = size;
@@ -234,19 +250,20 @@ class Block {
         this.surfaces=[ //bra att OOP abstraktar bort dessa detaljer, OOP abstraktar bort detaljer även här!
             new Surface(new Vector(-0.5*this.size.X,0.5*this.size.Y,0.5*this.size.Z).add(this.position),new Vector(this.size.X,this.size.Y),new Vector(1,0,0),new Vector(0,-1,0),new Vector(0,0,1),meatBallTexture), //0 0 1
             new Surface(new Vector(-0.5*this.size.X,0.5*this.size.Y,-0.5*this.size.Z).add(this.position),new Vector(this.size.X,this.size.Y),new Vector(1,0,0),new Vector(0,-1,0),new Vector(0,0,-1),meatBallTexture), //0 0 -1
-            new Surface(new Vector(-0.5*this.size.X,0.5*this.size.Y,0.5*this.size.Z).add(this.position),new Vector(this.size.X,this.size.Z),new Vector(1,0,0),new Vector(0,0,-1),new Vector(0,1,0),droydTexture), //0 1 0
-            new Surface(new Vector(-0.5*this.size.X,-0.5*this.size.Y,0.5*this.size.Z).add(this.position),new Vector(this.size.X,this.size.Z),new Vector(1,0,0),new Vector(0,0,-1),new Vector(0,-1,0),droydTexture), //0 -1 0
-            new Surface(new Vector(0.5*this.size.X,-0.5*this.size.Y,0.5*this.size.Z).add(this.position),new Vector(this.size.Y,this.size.Z),new Vector(0,1,0),new Vector(0,0,-1),new Vector(1,0,0),droydTexture), //1 0 0
-            new Surface(new Vector(-0.5*this.size.X,-0.5*this.size.Y,0.5*this.size.Z).add(this.position),new Vector(this.size.Y,this.size.Z),new Vector(0,1,0),new Vector(0,0,-1),new Vector(-1,0,0),droydTexture)  //-1 0 0
+            new Surface(new Vector(-0.5*this.size.X,0.5*this.size.Y,0.5*this.size.Z).add(this.position),new Vector(this.size.X,this.size.Z),new Vector(1,0,0),new Vector(0,0,-1),new Vector(0,1,0),meatBallTexture), //0 1 0
+            new Surface(new Vector(-0.5*this.size.X,-0.5*this.size.Y,0.5*this.size.Z).add(this.position),new Vector(this.size.X,this.size.Z),new Vector(1,0,0),new Vector(0,0,-1),new Vector(0,-1,0),meatBallTexture), //0 -1 0
+            new Surface(new Vector(0.5*this.size.X,-0.5*this.size.Y,0.5*this.size.Z).add(this.position),new Vector(this.size.Y,this.size.Z),new Vector(0,1,0),new Vector(0,0,-1),new Vector(1,0,0),meatBallTexture), //1 0 0
+            new Surface(new Vector(-0.5*this.size.X,-0.5*this.size.Y,0.5*this.size.Z).add(this.position),new Vector(this.size.Y,this.size.Z),new Vector(0,1,0),new Vector(0,0,-1),new Vector(-1,0,0),meatBallTexture)  //-1 0 0
         ];
     }
     draw(camera) {
-        this.surfaces[0].draw(camera);
-        this.surfaces[1].draw(camera);
-        this.surfaces[2].draw(camera);
-        this.surfaces[3].draw(camera);
-        this.surfaces[4].draw(camera);
-        this.surfaces[5].draw(camera);
+        this.surfaces.forEach(surface=>surface.draw(camera));
+    }
+    checkColision(camera) {
+        Bcolision.time = Infinity;
+        this.surfaces.forEach(surface=>(contenderColision=surface.checkColision(camera))&&contenderColision.time<Bcolision.time&&(Bcolision=contenderColision));
+        if(isFinite(Bcolision.time)) return Bcolision;
+        return false;
     }
 }
 
@@ -269,14 +286,18 @@ class depthBuffer {
     }
 }
 
+
+let colision = {}, contenderColision;
 class Camera {
     maxYrotation=Math.PI*0.5;
-    imageData; depthBuffer; middle; hScalar; wScalar; scene; position; rotation; screenCoordinateScalar; scalarRecip; screenDistance; X; N; Y; sN; light; xStart; xEnd; sUnit; matrix = new Matrix(2,3);
+    imageData; depthBuffer; middle; hScalar; wScalar; scene; position; velocity; rotation; rotationVelocity; deltaTime; screenCoordinateScalar; screenDistance; X; N; Y; sN; light; xStart; xEnd; sUnit; matrix = new Matrix(2,3);
     constructor(scene=new Scene(),screenDistance=1,light=100,position=Vector.zero(3),rotation=Vector.zero(2)) {
         this.middle = Vector.zero(2);
         this.scene = scene;
         this.position = position;
+        this.velocity = Vector.zero(3);
         this.rotation = rotation;
+        this.rotationVelocity = Vector.zero(2);
         this.screenDistance = screenDistance;
         this.X = Vector.zero(3);
         this.N = Vector.zero(3);
@@ -284,9 +305,11 @@ class Camera {
         this.sN = Vector.zero(3);
         this.light = light;
         this.depthBuffer = new depthBuffer(0,0);
-        this.update();
+        this.update(0);
     }
-    update() {
+    update(deltaTime) {
+        this.deltaTime = deltaTime;
+        this.rotation.add(this.rotationVelocity.calc.scale(deltaTime));
         this.rotation.X %= Math.PI*2;
         if(this.rotation.Y>this.maxYrotation)
             this.rotation.Y=this.maxYrotation;
@@ -298,6 +321,13 @@ class Camera {
         this.Y.assign(sx*sz,sx*cz,-cx);
         this.sN.assignVector(this.N).scale(this.screenDistance);
         this.matrix.assignRows(...this.X,...this.Y);
+        colision.time = Infinity;
+        this.scene.elements.forEach(element=>element.checkColision&&(contenderColision=element.checkColision(this))&&contenderColision.time<colision.time&&(colision=contenderColision));
+        if(isFinite(colision.time)) {
+            this.position.add(this.velocity.calc.scale(colision.time)).add(colision.element.N.calc.scale(0.001));
+        } else {
+            this.position.add(this.velocity.calc.scale(deltaTime));
+        }
     }
     shoot(imageData=new ImageData(0,0)) {
         time = performance.now()*0.01;
@@ -311,9 +341,8 @@ class Camera {
         this.xEnd = -this.xStart;
         this.yStart = -this.middle.Y*this.sUnit;
         this.screenCoordinateScalar = this.hScalar*this.screenDistance;
-        this.scalarRecip = 1/this.hScalar;
         this.imageData = imageData.data;
-        this.scene.elements.forEach(element=>element.draw(this));
+        this.scene.elements.forEach(element=>element.draw&&element.draw(this));
         this.depthBuffer.reset();
     }
 }
