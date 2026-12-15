@@ -329,8 +329,11 @@ class Camera {
         if(isFinite(colision.time)) {
             colision.element.ontouch(colision.element);
             if(colision.element.collidable) {
-                colision.element.matrix.transformVector(this.velocity,A);
-                this.velocity.assignVector(colision.element.X).scale(A.X).add(colision.element.Y.calc.scale(A.Y));
+                this.position.add(this.velocity.calc.scale(colision.time));
+                let xx = colision.element.X.dot(this.velocity),
+                    yy = colision.element.Y.dot(this.velocity),
+                    ny = colision.element.N.dot(this.velocity);
+                this.velocity.assignVector(colision.element.X).scale(xx).add(colision.element.Y.calc.scale(yy)).subtract(colision.element.N.calc.scale(ny));
                 this.update(deltaTime-colision.time); //ERROR TOO MUCH RECURSION
                 return;
             }
