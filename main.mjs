@@ -5,7 +5,7 @@ const info = document.getElementById("info");
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
-canvas.height = 500;
+canvas.height = 250;
 var propX = window.innerWidth / window.innerHeight;
 canvas.width = Math.round(canvas.height * propX);
 let imageData = ctx.createImageData(canvas.width,canvas.height);
@@ -22,9 +22,17 @@ let time = performance.now();
 let deltaTime = 0;
 for(let i = 0; i < 1500; i++)
    scene.elements.add(new Star());
-scene.elements.add(new Block(new Vector(0,0,2),new Vector(5,5,5)));
+let block = new Block(new Vector(0,0,2),new Vector(5,5,5));
+scene.elements.add(block);
 
-scene.elements.add(new Surface(new Vector(-50,-50,-1),new Vector(100,100),new Vector(1,0,0),new Vector(0,1,0), new Vector(0,0,1)));
+block.surfaces.splice(0,1);
+
+scene.elements.add(new Surface(new Vector(-3,-3,-1),new Vector(6,6),new Vector(1,0,0),new Vector(0,1,0), new Vector(0,0,1),undefined,(element)=>{
+    element.size.scale(1+deltaTime);
+    element.position.X*=1+deltaTime;
+    element.position.Y*=1+deltaTime;
+    element.update();
+}));
 
 var keys = {};
 

@@ -128,12 +128,15 @@ function bound(x,min,max) {
 
 class Surface {
     position; size; X; N; Y; texture; matrix=new Matrix(2,3); #fsize=Vector.zero(2); colisionContender = {element:this,time};
-    constructor(position=Vector.zero(3),size=new Vector(1,1),X=Vector.unit.X(3),Y=Vector.unit.Z(3),N=Vector.unit.Y(3),texture=funnyTexture) {
+    collidable; ontouch;
+    constructor(position=Vector.zero(3),size=new Vector(1,1),X=Vector.unit.X(3),Y=Vector.unit.Z(3),N=Vector.unit.Y(3),texture=funnyTexture,ontouch=(element)=>null,collidable=true) {
         this.position = position;
         this.size = size;
         this.X = X;
         this.N = N;
         this.Y = Y;
+        this.collidable = collidable;
+        this.ontouch = ontouch;
         this.update();
         this.texture = texture;
     }
@@ -324,10 +327,15 @@ class Camera {
         colision.time = Infinity;
         this.scene.elements.forEach(element=>element.checkColision&&(contenderColision=element.checkColision(this))&&contenderColision.time<colision.time&&(colision=contenderColision));
         if(isFinite(colision.time)) {
-            this.position.add(this.velocity.calc.scale(colision.time)).add(colision.element.N.calc.scale(0.001));
-        } else {
-            this.position.add(this.velocity.calc.scale(deltaTime));
+            colision.element.ontouch(colision.element);
+            if(colision.element.collidable) {
+                colision.element.matrix.transformVector(this.velocity,A);
+                this.velocity.assignVector(colision.element.X).scale(A.X).add(colision.element.Y.calc.scale(A.Y));
+                this.update(deltaTime-colision.time); //ERROR TOO MUCH RECURSION
+                return;
+            }
         }
+        this.position.add(this.velocity.calc.scale(deltaTime));
     }
     shoot(imageData=new ImageData(0,0)) {
         time = performance.now()*0.01;

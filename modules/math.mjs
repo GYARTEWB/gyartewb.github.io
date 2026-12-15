@@ -283,7 +283,7 @@ class Matrix {
         this.__proto__.assignRows = Matrix.#buildFunction("assignRows"+this.type,...input,code+"return this;");
         return this.assignRows(...elements);
     }
-    static transform = new SelfBuilder((THIS,property)=>{
+    static transform = new SelfBuilder((THIS,property)=>{ //t3x2c3 => [3x2]*[2x3]
         let cp = property.search("c");
         if(cp==-1)
             throw Error("UNDEFINED: "+property);
