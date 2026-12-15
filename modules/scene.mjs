@@ -1,5 +1,5 @@
 import {Vector,Matrix} from "./math.mjs";
-export {Star, Dot, Surface, Block, Scene, Camera};
+export {Star, Dot, Surface, Block, Scene, Camera, createImageTexture};
 
 var screenCoordinate = Vector.zero(2);
 var O = Vector.zero(3);
@@ -73,8 +73,8 @@ function createImageTexture(id,transform) {
     let image = document.getElementById(id);
     let width = image.width;
     let height = image.height;
-    canvas.height = width;
-    canvas.width = height;
+    canvas.width = width;
+    canvas.height = height;
     ctx.drawImage(image,0,0);
     let data = ctx.getImageData(0,0,width,height).data;
     return transform?(xy,rgb) => {
@@ -227,7 +227,7 @@ class Surface {
     }
     checkColision(camera) {
         let NvDot = this.N.dot(camera.velocity);
-        if(NvDot) {
+        if(NvDot<0) {
             let t = this.N.dot(this.position.calc.subtract(camera.position))/NvDot;
             if(t>=0 && t<=camera.deltaTime) {
                 this.matrix.transformVector(V.assignVector(camera.velocity).scale(t).add(camera.position).subtract(this.position),A);

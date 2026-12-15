@@ -1,5 +1,5 @@
 import {Vector, Matrix} from "./modules/math.mjs";
-import {Star, Surface, Block, Scene, Camera} from "./modules/scene.mjs";
+import {Star, Surface, Block, Scene, Camera, createImageTexture} from "./modules/scene.mjs";
 
 const info = document.getElementById("info");
 
@@ -23,9 +23,9 @@ let deltaTime = 0;
 for(let i = 0; i < 1500; i++)
    scene.elements.add(new Star());
 let block = new Block(new Vector(0,0,2),new Vector(5,5,5));
+let funnySurface = new Surface(new Vector(0,10,2),new Vector(1,1),new Vector(1,0,0),new Vector(0,0,1),new Vector(0,-1,0),createImageTexture("ape"));
 scene.elements.add(block);
-
-block.surfaces.splice(0,1);
+scene.elements.add(funnySurface);
 
 scene.elements.add(new Surface(new Vector(-3,-3,-1),new Vector(6,6),new Vector(1,0,0),new Vector(0,1,0), new Vector(0,0,1),undefined,(element)=>{
     element.size.scale(1+deltaTime);
@@ -88,8 +88,11 @@ function compare(fn,fn2,times) {
 function game() {
     imageData.data.fill(0);
     deltaTime = (-time+(time=performance.now()))*0.001;
+    funnySurface.X.assign(Math.cos(time*0.002),0,Math.sin(time*0.002));
+    funnySurface.Y.assign(-Math.sin(time*0.002),0,Math.cos(time*0.002));
+    funnySurface.update();
     checkKeys();
-    info.textContent = Math.round(1/deltaTime);
+    info.innerHTML = "FPS: "+Math.round(1/deltaTime)+"<br>X: "+camera.position.X+"<br>Y: "+camera.position.Y+"<br>Z: "+camera.position.Z;
     camera.update(deltaTime);
     camera.shoot(imageData);
     ctx.putImageData(imageData,0,0);
